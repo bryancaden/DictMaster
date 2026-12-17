@@ -19,9 +19,20 @@ import {
 } from './types/dictation';
 import { storageService, DEFAULT_SETTINGS } from './services/storage';
 import { speechService } from './services/speech';
+import { useMembership } from './services/membershipClient';
+import { MembershipHomeBanner, renderSitePage } from './pages/SitePages';
 import { Play, ArrowLeft } from 'lucide-react';
 
 export default function App() {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (path !== '/') {
+    const page = renderSitePage(path);
+    if (page) return page;
+  }
+  return <DictationApp />;
+}
+
+function DictationApp() {
   const [sets, setSets] = useState<DictationSet[]>([]);
   const [activeSetId, setActiveSetId] = useState<string>('');
   const [currentTab, setCurrentTab] = useState<'sets' | 'mistakes' | 'history'>('sets');
@@ -40,6 +51,8 @@ export default function App() {
 
   // View state inside 'sets' tab: 'library' or 'player'
   const [playerActive, setPlayerActive] = useState<boolean>(true);
+  const [paywall, setPaywall] = useState<string | null>(null);
+  const membership = useMembership();
 
   // Load initial data
   useEffect(() => {
@@ -107,6 +120,16 @@ export default function App() {
     storageService.saveSettings(newSettings);
   };
 
+  const saveCloudRecord = (title: string, payload: unknown) => {
+    if (!membership.account) return;
+    void fetch('/api/records', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title, kind: 'history', payload }),
+    }).catch(() => undefined);
+  };
+
   const handleGradingComplete = (report: DictationGradingReport) => {
     setCurrentReport(report);
     storageService.saveHistoryReport(report);
@@ -133,6 +156,7 @@ export default function App() {
 
     // Update sets in state so bestScore is refreshed
     setSets(storageService.getSets());
+    saveCloudRecord(report.setTitle, report);
   };
 
   const handleSelfCheckComplete = (results: Array<{ itemId: string; targetText: string; isCorrect: boolean }>) => {
@@ -202,10 +226,19 @@ export default function App() {
         onOpenPrintSheet={() => setIsPrintOpen(true)}
         activeDialect={activeDialect}
         onChangeDialect={handleChangeDialect}
+        accountHref={membership.account ? '/account' : '/login'}
+        accountLabel={membership.account ? '帳戶' : '登入'}
       />
 
       {/* Main App Container */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <MembershipHomeBanner notice={membership.pricingNotice} ocrBlocked={membership.ocrBlocked} />
+        {paywall && (
+          <div className="mb-4 rounded-2xl border border-indigo-200 bg-white px-4 py-3 text-sm">
+            <p className="font-bold text-indigo-900">{paywall}</p>
+            <a href="/membership" className="mt-1 inline-block font-bold text-indigo-700 underline">查看會員草稿</a>
+          </div>
+        )}
         {currentTab === 'sets' && (
           <div>
             {playerActive && activeSet ? (
@@ -235,7 +268,14 @@ export default function App() {
                   set={activeSet}
                   settings={settings}
                   activeDialect={activeDialect}
-                  onStartPhotoSubmission={() => setIsPhotoGradingOpen(true)}
+                  onStartPhotoSubmission={() => {
+                    if (membership.photoBlocked) {
+                      setPaywall('手寫卷相片批改屬於會員功能。基本朗讀和自行核對仍可使用。');
+                      return;
+                    }
+                    setPaywall(null);
+                    setIsPhotoGradingOpen(true);
+                  }}
                   onStartDigitalTest={() => setIsDigitalTestOpen(true)}
                   onSelfCheckComplete={handleSelfCheckComplete}
                 />
@@ -246,7 +286,14 @@ export default function App() {
                 sets={sets}
                 activeSetId={activeSetId}
                 onSelectSet={handleSelectSet}
-                onOpenCreateModal={() => setIsOcrModalOpen(true)}
+                onOpenCreateModal={() => {
+                  if (membership.ocrBlocked) {
+                    setPaywall('拍照辨識默書表屬於會員功能。你可以先手動使用已有的默書，或繼續免費朗讀。');
+                    return;
+                  }
+                  setPaywall(null);
+                  setIsOcrModalOpen(true);
+                }}
                 onDeleteSet={handleDeleteSet}
                 activeDialect={activeDialect}
               />
@@ -276,6 +323,12 @@ export default function App() {
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-400">
         <p>默書小伴侶 • AI 智能中英溫默書與自動批改 • 讓孩子愛上默書，家長更輕鬆</p>
+        <div className="mt-2 flex flex-wrap justify-center gap-3">
+          <a href="/membership" className="hover:text-indigo-600">會員</a>
+          <a href="/terms" className="hover:text-indigo-600">條款草稿</a>
+          <a href="/privacy" className="hover:text-indigo-600">私隱草稿</a>
+          <a href="/contact" className="hover:text-indigo-600">聯絡</a>
+        </div>
       </footer>
 
       {/* Modals */}

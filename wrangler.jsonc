@@ -1,0 +1,48 @@
+{
+  // DictMaster Worker config (JSONC form of wrangler.toml).
+  // Wrangler prefers this file over wrangler.toml when both exist.
+  // Keep the two files in sync.
+  //
+  // name must stay "dictmaster" to match the Cloudflare dashboard Worker.
+  // D1 and R2 bindings stay commented until those resources exist. Workers Builds
+  // fails if database_id is still the placeholder 00000000-0000-0000-0000-000000000000.
+  // Do not put secrets here. Live Stripe charges stay off until STRIPE_ALLOW_LIVE=true.
+  // Setup: docs/CLOUDFLARE_MEMBERSHIP.md
+  "name": "dictmaster",
+  "main": "worker.ts",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health", "/admin", "/admin/*"]
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  // Required for non-production Workers Builds, which run `npx wrangler preview`.
+  // An empty block does not attach D1, R2, or live Stripe. Production still deploys
+  // with `npx wrangler deploy` on main.
+  "previews": {},
+  // Uncomment after the D1 database and private R2 bucket exist.
+  // Replace database_id. Placeholder: 00000000-0000-0000-0000-000000000000
+  // "d1_databases": [
+  //   {
+  //     "binding": "DB",
+  //     "database_name": "dictmaster-membership",
+  //     "database_id": "00000000-0000-0000-0000-000000000000",
+  //     "preview_database_id": "00000000-0000-0000-0000-000000000000",
+  //     "migrations_dir": "migrations"
+  //   }
+  // ],
+  // "r2_buckets": [
+  //   {
+  //     "binding": "RECEIPTS",
+  //     "bucket_name": "dictmaster-receipts",
+  //     "preview_bucket_name": "dictmaster-receipts-preview"
+  //   }
+  // ]
+}

@@ -1,8 +1,11 @@
-import express, { Request, Response } from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import 'dotenv/config';
 import { GoogleGenAI } from '@google/genai';
+import { getLocalRequestContext, persistLocalContext } from './membership/local';
+import { enforceAiFeature, type AiFeature } from './membership/policy';
+import { handleMembershipRequest, isMembershipPath } from './membership/router';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,9 +16,102 @@ const portArgIndex = process.argv.indexOf('--port');
 const cliPort = portArgIndex !== -1 ? parseInt(process.argv[portArgIndex + 1], 10) : undefined;
 const PORT = cliPort || Number(process.env.PORT) || 3000;
 
-// Health check endpoint for container and platform readiness probes
-app.get(['/health', '/api/health'], (_req: Request, res: Response) => {
-  res.status(200).json({ status: 'ok', timestamp: Date.now() });
+function copyHeaders(req: Request): Headers {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value == null) continue;
+    headers.set(key, Array.isArray(value) ? value.join(', ') : String(value));
+  }
+  return headers;
+}
+
+function headersOnlyRequest(req: Request): globalThis.Request {
+  const host = req.get('host') || 'localhost';
+  return new globalThis.Request(`${req.protocol}://${host}${req.originalUrl}`, {
+    method: req.method,
+    headers: copyHeaders(req),
+  });
+}
+
+async function readRawBody(req: Request, limit = 9 * 1024 * 1024): Promise<Uint8Array> {
+  const declared = Number(req.get('content-length') || 0);
+  if (declared > limit) {
+    throw Object.assign(new Error('too_large'), { statusCode: 413 });
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.length;
+    if (size > limit) throw Object.assign(new Error('too_large'), { statusCode: 413 });
+    chunks.push(buffer);
+  }
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
+async function toWebRequest(req: Request): Promise<globalThis.Request> {
+  const host = req.get('host') || 'localhost';
+  const method = req.method.toUpperCase();
+  const hasBody = method !== 'GET' && method !== 'HEAD';
+  const raw = hasBody ? await readRawBody(req) : undefined;
+  const body = raw
+    ? (raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
+    : undefined;
+  return new globalThis.Request(`${req.protocol}://${host}${req.originalUrl}`, {
+    method,
+    headers: copyHeaders(req),
+    body,
+  });
+}
+
+async function writeWebResponse(res: Response, response: globalThis.Response): Promise<void> {
+  res.status(response.status);
+  const cookies =
+    typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
+  response.headers.forEach((value, key) => {
+    if (key.toLowerCase() === 'set-cookie') return;
+    res.setHeader(key, value);
+  });
+  if (cookies.length > 0) res.setHeader('set-cookie', cookies);
+  res.send(Buffer.from(await response.arrayBuffer()));
+}
+
+async function rejectIfAiLocked(req: Request, res: Response, feature: AiFeature): Promise<boolean> {
+  const ctx = await getLocalRequestContext();
+  const denied = await enforceAiFeature(headersOnlyRequest(req), ctx, feature);
+  if (!denied) return false;
+  await writeWebResponse(res, denied);
+  return true;
+}
+
+// Membership routes read the raw body themselves (Stripe signatures, receipt uploads).
+app.use(async (req: Request, res: Response, next: NextFunction) => {
+  if (!isMembershipPath(req.path)) {
+    next();
+    return;
+  }
+  try {
+    const webRequest = await toWebRequest(req);
+    const ctx = await getLocalRequestContext();
+    const response = await handleMembershipRequest(webRequest, ctx);
+    if (!response) {
+      next();
+      return;
+    }
+    await writeWebResponse(res, response);
+  } catch (error) {
+    const statusCode = (error as { statusCode?: number }).statusCode;
+    if (statusCode === 413) {
+      res.status(413).json({ ok: false, code: 'too_large', error: '上傳內容太大。' });
+      return;
+    }
+    console.error(
+      JSON.stringify({ msg: 'membership_middleware', name: error instanceof Error ? error.name : 'error' }),
+    );
+    res.status(500).json({ ok: false, error: '伺服器暫時未能處理這個請求。' });
+  } finally {
+    await persistLocalContext().catch(() => undefined);
+  }
 });
 
 // Support high-resolution camera photo uploads
@@ -156,6 +252,7 @@ function extractJsonFromText(raw: string): any {
 // 1. OCR Endpoint: Extract text from picture & convert to text and dictation items
 app.post('/api/gemini/ocr', async (req: Request, res: Response): Promise<void> => {
   try {
+    if (await rejectIfAiLocked(req, res, 'ocr')) return;
     const { imageBase64, language = 'auto', customInstructions } = req.body;
     if (!imageBase64) {
       res.status(400).json({ error: '請提供相片或圖片' });
@@ -301,6 +398,7 @@ ${customInstructions ? `額外要求：${customInstructions}` : ''}
 // 2. Photo Auto-Grading Endpoint: Compare student's handwritten sheet with target items
 app.post('/api/gemini/grade-image', async (req: Request, res: Response): Promise<void> => {
   try {
+    if (await rejectIfAiLocked(req, res, 'photoGrade')) return;
     const { imageBase64, items, language = 'zh', title } = req.body;
     if (!imageBase64 || !items || !Array.isArray(items)) {
       res.status(400).json({ error: '缺少相片或默寫題目清單' });
@@ -393,6 +491,7 @@ ${itemsSummary}
 // 3. Digital Grading Endpoint: Compare text input with target items
 app.post('/api/gemini/grade-text', async (req: Request, res: Response): Promise<void> => {
   try {
+    if (await rejectIfAiLocked(req, res, 'serverTextGrade')) return;
     const { submissions, language = 'zh' } = req.body;
     if (!submissions || !Array.isArray(submissions)) {
       res.status(400).json({ error: 'Missing submissions array' });
