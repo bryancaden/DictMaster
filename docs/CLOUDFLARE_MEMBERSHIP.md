@@ -41,6 +41,8 @@ Health check: `GET /api/health` returns `ok`, `site`, `stripe`, `localPayments`,
 
 `database` is `memory` under `npm run dev`, `d1` on the Worker when the binding exists, and `unavailable` when it does not.
 
+Non-production branches are built with `npx wrangler preview`. That command requires the empty `previews` block in the Wrangler config. It does not promote the build to the live Worker. Production deploys stay on `main` and use `npx wrangler deploy`.
+
 To use a local D1 instead:
 
 ```bash

@@ -26,6 +26,10 @@ enabled = true
 [observability.traces]
 enabled = true
 
+# Required for non-production Workers Builds (`npx wrangler preview`).
+# Empty on purpose: no D1, R2, or live Stripe. Production deploys still use wrangler deploy.
+[previews]
+
 # Uncomment after `wrangler d1 create dictmaster-membership`.
 # Replace database_id. Do not leave the placeholder in an active binding.
 # [[d1_databases]]

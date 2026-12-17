@@ -23,6 +23,10 @@
       "enabled": true
     }
   },
+  // Required for non-production Workers Builds, which run `npx wrangler preview`.
+  // An empty block does not attach D1, R2, or live Stripe. Production still deploys
+  // with `npx wrangler deploy` on main.
+  "previews": {},
   // Uncomment after the D1 database and private R2 bucket exist.
   // Replace database_id. Placeholder: 00000000-0000-0000-0000-000000000000
   // "d1_databases": [
