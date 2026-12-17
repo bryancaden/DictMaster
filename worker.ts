@@ -9,10 +9,41 @@
 // Prompts, parsing, response shapes and error messages match server.ts.
 // The Gemini call uses the REST API (fetch) instead of the @google/genai SDK
 // so it runs cleanly in the Workers runtime with no extra dependencies.
+//
+// Membership, sessions, Stripe, and manual receipts are handled by
+// membership/router.ts. GEMINI_API_KEY stays on this Worker env only.
+
+import { createWorkerContext } from './membership/context';
+import type { D1DatabaseLike } from './membership/d1Repository';
+import type { R2BucketLike } from './membership/objects';
+import { enforceAiFeature, type AiFeature } from './membership/policy';
+import { handleMembershipRequest } from './membership/router';
+
+interface Fetcher {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
 
 interface Env {
-ASSETS: Fetcher;
-GEMINI_API_KEY?: string;
+  ASSETS: Fetcher;
+  DB?: D1DatabaseLike;
+  RECEIPTS?: R2BucketLike;
+  GEMINI_API_KEY?: string;
+  SESSION_SECRET?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_PRICE_MEMBER_MONTHLY?: string;
+  STRIPE_PUBLISHABLE_KEY?: string;
+  STRIPE_ALLOW_LIVE?: string;
+  ADMIN_EMAILS?: string;
+  MANUAL_PAYMENT_PAYEE?: string;
+  MANUAL_PAYMENT_FPS?: string;
+  MANUAL_PAYMENT_BANK?: string;
+  MANUAL_PAYMENT_ACCOUNT?: string;
+  MANUAL_PAYMENT_PAYME?: string;
+  MANUAL_PAYMENT_NOTE?: string;
+  SITE_URL?: string;
+  CONTACT_EMAIL?: string;
+  LEGAL_ENTITY_NAME?: string;
 }
 
 const OCR_MODELS = [
@@ -352,21 +383,48 @@ details: error?.message || String(error),
 // ---------------------------------------------------------------------------
 // Router: API routes first, everything else falls through to static assets.
 // ---------------------------------------------------------------------------
+function geminiFeature(request: Request, url: URL): AiFeature | null {
+  if (request.method !== 'POST') return null;
+  if (url.pathname === '/api/gemini/ocr') return 'ocr';
+  if (url.pathname === '/api/gemini/grade-image') return 'photoGrade';
+  if (url.pathname === '/api/gemini/grade-text') return 'serverTextGrade';
+  return null;
+}
+
 export default {
-async fetch(request: Request, env: Env): Promise<Response> {
-const url = new URL(request.url);
-if (request.method === 'POST' && url.pathname === '/api/gemini/ocr') {
-return handleOcr(request, env);
-}
-if (request.method === 'POST' && url.pathname === '/api/gemini/grade-image') {
-return handleGradeImage(request, env);
-}
-if (request.method === 'POST' && url.pathname === '/api/gemini/grade-text') {
-return handleGradeText(request, env);
-}
-if (url.pathname === '/api/health' || url.pathname === '/health') {
-return jsonResponse({ status: 'ok', timestamp: Date.now()});
-}
-return env.ASSETS.fetch(request);
-},
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const ctx = createWorkerContext(env, { db: env.DB, receipts: env.RECEIPTS });
+    const feature = geminiFeature(request, url);
+    if (feature === 'ocr') {
+      const denied = await enforceAiFeature(request, ctx, feature);
+      if (denied) return denied;
+      return handleOcr(request, env);
+    }
+    if (feature === 'photoGrade') {
+      const denied = await enforceAiFeature(request, ctx, feature);
+      if (denied) return denied;
+      return handleGradeImage(request, env);
+    }
+    if (feature === 'serverTextGrade') {
+      const denied = await enforceAiFeature(request, ctx, feature);
+      if (denied) return denied;
+      return handleGradeText(request, env);
+    }
+    if (
+      url.pathname === '/health' ||
+      url.pathname === '/api/health' ||
+      url.pathname.startsWith('/api/') ||
+      url.pathname === '/admin' ||
+      url.pathname.startsWith('/admin/')
+    ) {
+      const handled = await handleMembershipRequest(request, ctx);
+      if (handled) return handled;
+      if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
+        const indexUrl = new URL('/index.html', url.origin);
+        return env.ASSETS.fetch(new Request(indexUrl, { headers: request.headers }));
+      }
+    }
+    return env.ASSETS.fetch(request);
+  },
 };

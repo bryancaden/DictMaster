@@ -1,6 +1,12 @@
 # DictMaster Worker config.
 # IMPORTANT: `name` must match the Worker name in the Cloudflare dashboard
 # ("dictmaster"), or Workers Builds will fail the build.
+#
+# Membership bindings below use placeholder IDs on purpose.
+# Do NOT deploy this file until you replace them with real D1 and R2 IDs.
+# A deploy with these placeholders cannot attach the live database.
+# This change does not deploy, change DNS, or enable live charges.
+# See docs/CLOUDFLARE_MEMBERSHIP.md.
 name = "dictmaster"
 main = "worker.ts"
 compatibility_date = "2026-01-01"
@@ -9,7 +15,28 @@ compatibility_date = "2026-01-01"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-# Run the Worker first ONLY for API/health paths; all other requests use
-# assets-first serving + SPA fallback (index.html) as before.
-run_worker_first = ["/api/*", "/health"]
-# redeploy to pick up secret
+# Run the Worker first for API, health, and the admin gate.
+# Every other request stays assets-first with the SPA fallback.
+run_worker_first = ["/api/*", "/health", "/admin", "/admin/*"]
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+# Replace database_id before the first membership deploy.
+# Create with: wrangler d1 create dictmaster-membership
+[[d1_databases]]
+binding = "DB"
+database_name = "dictmaster-membership"
+database_id = "00000000-0000-0000-0000-000000000000"
+preview_database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Private bucket. Do not enable public r2.dev access or a public custom domain.
+# Create with: wrangler r2 bucket create dictmaster-receipts
+[[r2_buckets]]
+binding = "RECEIPTS"
+bucket_name = "dictmaster-receipts"
+preview_bucket_name = "dictmaster-receipts-preview"

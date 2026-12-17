@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, AlertCircle, History, Sparkles, Volume2, Printer, Settings } from 'lucide-react';
+import { BookOpen, AlertCircle, History, Sparkles, Volume2, Printer, Settings, UserRound } from 'lucide-react';
 import { VoiceDialect } from '../types/dictation';
 
 interface HeaderProps {
@@ -10,6 +10,8 @@ interface HeaderProps {
   onOpenPrintSheet: () => void;
   activeDialect: VoiceDialect;
   onChangeDialect: (dialect: VoiceDialect) => void;
+  accountHref: string;
+  accountLabel: string;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -20,6 +22,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenPrintSheet,
   activeDialect,
   onChangeDialect,
+  accountHref,
+  accountLabel,
 }) => {
   return (
     <header className="bg-white border-b border-indigo-100 sticky top-0 z-30 shadow-xs">
@@ -90,6 +94,13 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Tools: Voice accent, Print grid paper, Settings */}
         <div className="flex items-center gap-2">
+          <a
+            href={accountHref}
+            className="inline-flex items-center gap-1 rounded-lg border border-indigo-100 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+          >
+            <UserRound className="w-3.5 h-3.5" />
+            {accountLabel}
+          </a>
           {/* Quick Dialect Selector */}
           <div className="flex items-center bg-slate-50 border border-slate-200 rounded-lg p-0.5 text-xs">
             <Volume2 className="w-3.5 h-3.5 text-slate-400 ml-1.5 mr-0.5" />

@@ -1,0 +1,42 @@
+{
+  // DictMaster Worker config (JSONC form of wrangler.toml).
+  // Wrangler prefers this file over wrangler.toml when both exist.
+  // Keep the two files in sync.
+  //
+  // name must stay "dictmaster" to match the Cloudflare dashboard Worker.
+  // D1 and R2 IDs below are placeholders. Do NOT deploy until they are real.
+  // Do not change DNS from this file, and do not put secrets in here.
+  // Live Stripe charges stay off until STRIPE_ALLOW_LIVE=true is set as a secret.
+  // Setup: docs/CLOUDFLARE_MEMBERSHIP.md
+  "name": "dictmaster",
+  "main": "worker.ts",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health", "/admin", "/admin/*"]
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dictmaster-membership",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "preview_database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "RECEIPTS",
+      "bucket_name": "dictmaster-receipts",
+      "preview_bucket_name": "dictmaster-receipts-preview"
+    }
+  ]
+}
