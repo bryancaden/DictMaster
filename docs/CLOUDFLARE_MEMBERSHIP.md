@@ -48,7 +48,7 @@ npx wrangler d1 migrations apply dictmaster-membership --local
 npx wrangler dev
 ```
 
-Replace the placeholder database id first if Wrangler refuses to start.
+Uncomment the D1 block and replace the placeholder id before `wrangler dev` if it should use that database. `npm run dev` does not need it.
 
 ## Cloudflare setup (do this before any deploy)
 
@@ -59,7 +59,7 @@ npx wrangler d1 create dictmaster-membership
 npx wrangler r2 bucket create dictmaster-receipts
 ```
 
-2. Put the real D1 id into **both** `wrangler.toml` and `wrangler.jsonc`. Wrangler prefers the JSONC file. The placeholder `00000000-0000-0000-0000-000000000000` is there so an accidental deploy cannot bind a real database.
+2. Uncomment the D1 and R2 blocks in **both** `wrangler.toml` and `wrangler.jsonc`, and replace `00000000-0000-0000-0000-000000000000` with the real D1 id. Wrangler prefers the JSONC file. Those blocks are comments today because Workers Builds deploys this config, and an active placeholder id fails the build. The Worker still runs without them: `/api/health` reports `database: "unavailable"` and receipt upload says the storage is not configured. Dictation and Gemini are unchanged.
 3. Apply the migration. The `name` in Wrangler stays `dictmaster`.
 
 ```bash

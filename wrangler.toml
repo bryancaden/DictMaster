@@ -2,11 +2,12 @@
 # IMPORTANT: `name` must match the Worker name in the Cloudflare dashboard
 # ("dictmaster"), or Workers Builds will fail the build.
 #
-# Membership bindings below use placeholder IDs on purpose.
-# Do NOT deploy this file until you replace them with real D1 and R2 IDs.
-# A deploy with these placeholders cannot attach the live database.
-# This change does not deploy, change DNS, or enable live charges.
-# See docs/CLOUDFLARE_MEMBERSHIP.md.
+# Membership D1/R2 bindings are commented out on purpose.
+# Workers Builds deploys this config. A placeholder database id fails that
+# build, and the last successful production build did not use these bindings.
+# Uncomment them only after the database and private bucket exist, and replace
+# the placeholder id. See docs/CLOUDFLARE_MEMBERSHIP.md.
+# This file does not enable live Stripe charges.
 name = "dictmaster"
 main = "worker.ts"
 compatibility_date = "2026-01-01"
@@ -25,18 +26,18 @@ enabled = true
 [observability.traces]
 enabled = true
 
-# Replace database_id before the first membership deploy.
-# Create with: wrangler d1 create dictmaster-membership
-[[d1_databases]]
-binding = "DB"
-database_name = "dictmaster-membership"
-database_id = "00000000-0000-0000-0000-000000000000"
-preview_database_id = "00000000-0000-0000-0000-000000000000"
-migrations_dir = "migrations"
+# Uncomment after `wrangler d1 create dictmaster-membership`.
+# Replace database_id. Do not leave the placeholder in an active binding.
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "dictmaster-membership"
+# database_id = "00000000-0000-0000-0000-000000000000"
+# preview_database_id = "00000000-0000-0000-0000-000000000000"
+# migrations_dir = "migrations"
 
-# Private bucket. Do not enable public r2.dev access or a public custom domain.
-# Create with: wrangler r2 bucket create dictmaster-receipts
-[[r2_buckets]]
-binding = "RECEIPTS"
-bucket_name = "dictmaster-receipts"
-preview_bucket_name = "dictmaster-receipts-preview"
+# Uncomment after `wrangler r2 bucket create dictmaster-receipts`.
+# Keep the bucket private. Do not enable public r2.dev access.
+# [[r2_buckets]]
+# binding = "RECEIPTS"
+# bucket_name = "dictmaster-receipts"
+# preview_bucket_name = "dictmaster-receipts-preview"

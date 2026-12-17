@@ -4,9 +4,9 @@
   // Keep the two files in sync.
   //
   // name must stay "dictmaster" to match the Cloudflare dashboard Worker.
-  // D1 and R2 IDs below are placeholders. Do NOT deploy until they are real.
-  // Do not change DNS from this file, and do not put secrets in here.
-  // Live Stripe charges stay off until STRIPE_ALLOW_LIVE=true is set as a secret.
+  // D1 and R2 bindings stay commented until those resources exist. Workers Builds
+  // fails if database_id is still the placeholder 00000000-0000-0000-0000-000000000000.
+  // Do not put secrets here. Live Stripe charges stay off until STRIPE_ALLOW_LIVE=true.
   // Setup: docs/CLOUDFLARE_MEMBERSHIP.md
   "name": "dictmaster",
   "main": "worker.ts",
@@ -23,20 +23,22 @@
       "enabled": true
     }
   },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "dictmaster-membership",
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "preview_database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "migrations"
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "RECEIPTS",
-      "bucket_name": "dictmaster-receipts",
-      "preview_bucket_name": "dictmaster-receipts-preview"
-    }
-  ]
+  // Uncomment after the D1 database and private R2 bucket exist.
+  // Replace database_id. Placeholder: 00000000-0000-0000-0000-000000000000
+  // "d1_databases": [
+  //   {
+  //     "binding": "DB",
+  //     "database_name": "dictmaster-membership",
+  //     "database_id": "00000000-0000-0000-0000-000000000000",
+  //     "preview_database_id": "00000000-0000-0000-0000-000000000000",
+  //     "migrations_dir": "migrations"
+  //   }
+  // ],
+  // "r2_buckets": [
+  //   {
+  //     "binding": "RECEIPTS",
+  //     "bucket_name": "dictmaster-receipts",
+  //     "preview_bucket_name": "dictmaster-receipts-preview"
+  //   }
+  // ]
 }
